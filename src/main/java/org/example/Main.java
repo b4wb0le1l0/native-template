@@ -1,27 +1,45 @@
 package org.example;
 
-import java.lang.foreign.Arena;
-import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
-import java.lang.foreign.SymbolLookup;
-import java.nio.file.Path;
-
-import static java.lang.foreign.ValueLayout.*;
-
 public class Main {
-    public static void main(String[] args) throws Throwable {
-        Path path = Path.of(System.getProperty("example.library"));
-        System.out.println("Тестовая библиотека: " + path);
+    interface Example {
+        double calculate(int a, double b, float c);
+        long identity64(long value);
+        float half(float value);
 
-        try (var arena = Arena.ofConfined()) {
-            var library = SymbolLookup.libraryLookup(path, arena);
-            var address = library.find("calculate").orElseThrow();
+        @NativeName("store_value")
+        void store(int value);
 
-            var signature = FunctionDescriptor.of(JAVA_DOUBLE, JAVA_INT, JAVA_DOUBLE, JAVA_FLOAT);
-            var calculate = Linker.nativeLinker().downcallHandle(address, signature);
+        @NativeName("read_value")
+        int read();
 
-            double result = (double) calculate.invokeExact(2, 3.5, 4.0f);
-            System.out.println("calculate(2, 3.5, 4.0f) = " + result);
+        @NativeName("ascii_length")
+        long length(String text);
+    }
+
+    interface MathLibrary {
+        double sqrt(double x);
+        double pow(double x, double y);
+    }
+
+    static String mathLibrary() {
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            return "/usr/lib/libSystem.B.dylib";
         }
+        return "libm.so.6";
+    }
+
+    public static void main(String[] args) {
+        Example example = Native.load(System.getProperty("example.library"), Example.class);
+        MathLibrary math = Native.load(mathLibrary(), MathLibrary.class);
+
+        System.out.println("calculate(2, 3.5, 4.0f) = " + example.calculate(2, 3.5, 4.0f));
+        System.out.println("identity64(5000000000) = " + example.identity64(5_000_000_000L));
+        System.out.println("half(-2.5f) = " + example.half(-2.5f));
+        example.store(42);
+        System.out.println("Stored value: " + example.read());
+        System.out.println("Length of Hello: " + example.length("Hello"));
+        System.out.println("Length of empty string: " + example.length(""));
+        System.out.println("sqrt(16) = " + math.sqrt(16));
+        System.out.println("pow(2, 10) = " + math.pow(2, 10));
     }
 }
